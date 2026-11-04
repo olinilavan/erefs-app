@@ -142,6 +142,47 @@ router.post('/jobs', auth, async (req, res) => {
   res.json(job);
 });
 
+// POST /api/employer/jobs/import-from-careers — scrape employer's careers page and return extracted jobs for preview
+router.post('/jobs/import-from-careers', auth, async (req, res) => {
+  if (req.user.role !== 'employer') return res.status(403).json({ error: 'Forbidden' });
+  const { careersUrl } = req.body;
+  if (!careersUrl) return res.status(400).json({ error: 'careersUrl is required' });
+  try {
+    const { scrapeCareersSite } = require('../services/careersScraper');
+    const jobs = await scrapeCareersSite(careersUrl);
+    log.info('careers.scraped', { employerId: req.user.id, url: careersUrl, found: jobs.length });
+    res.json({ jobs });
+  } catch (err) {
+    if (err.message === 'URL not allowed') return res.status(400).json({ error: 'That URL is not allowed.' });
+    if (err.message?.includes('HTTP 4') || err.name === 'AbortError') {
+      return res.status(400).json({ error: 'Could not fetch that URL — the page may require JavaScript or block server requests.' });
+    }
+    log.error('careers.scrape_failed', { url: careersUrl, error: err.message });
+    res.status(500).json({ error: 'Failed to read careers page. The site may require JavaScript to render.' });
+  }
+});
+
+// POST /api/employer/jobs/bulk-import — create multiple jobs from careers page import
+router.post('/jobs/bulk-import', auth, async (req, res) => {
+  if (req.user.role !== 'employer') return res.status(403).json({ error: 'Forbidden' });
+  const { jobs } = req.body;
+  if (!Array.isArray(jobs) || !jobs.length) return res.status(400).json({ error: 'jobs array required' });
+
+  const created = [];
+  for (const job of jobs.slice(0, 20)) {
+    if (!job.title) continue;
+    const r = await db.query(
+      `INSERT INTO jobs (employer_id, title, description, location, employment_type, salary_range, responsibilities, requirements, is_public, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true,'active') RETURNING *`,
+      [req.user.id, job.title, job.description || null, job.location || null,
+       job.employment_type || null, job.salary_range || null, job.responsibilities || null, job.requirements || null]
+    );
+    created.push(r.rows[0]);
+  }
+  log.info('jobs.bulk_imported', { employerId: req.user.id, count: created.length });
+  res.json({ imported: created.length, jobs: created });
+});
+
 // PATCH /api/employer/jobs/:id
 router.patch('/jobs/:id', auth, async (req, res) => {
   if (req.user.role !== 'employer') return res.status(403).json({ error: 'Forbidden' });

@@ -340,12 +340,62 @@ export default function EmployerJobs() {
   const [loaded, setLoaded] = useState(false);
   const [defaultIsPublic, setDefaultIsPublic] = useState(true);
   const [owner, setOwner] = useState('all');
+  const [showImport, setShowImport] = useState(false);
+  const [importUrl, setImportUrl] = useState('');
+  const [importLoading, setImportLoading] = useState(false);
+  const [importError, setImportError] = useState('');
+  const [foundJobs, setFoundJobs] = useState([]);
+  const [selectedIdxs, setSelectedIdxs] = useState(new Set());
+  const [bulkImporting, setBulkImporting] = useState(false);
 
   function load() {
     api.get(`/api/employer/jobs?owner=${owner}`).then(r => {
       setJobs(r.data);
       setLoaded(true);
     });
+  }
+
+  async function findJobs() {
+    if (!importUrl.trim()) return;
+    setImportLoading(true);
+    setImportError('');
+    setFoundJobs([]);
+    setSelectedIdxs(new Set());
+    try {
+      const r = await api.post('/api/employer/jobs/import-from-careers', { careersUrl: importUrl.trim() });
+      setFoundJobs(r.data.jobs);
+      setSelectedIdxs(new Set(r.data.jobs.map((_, i) => i)));
+    } catch (err) {
+      setImportError(err.response?.data?.error || 'Failed to read that URL.');
+    } finally {
+      setImportLoading(false);
+    }
+  }
+
+  async function importSelected() {
+    const toImport = foundJobs.filter((_, i) => selectedIdxs.has(i));
+    if (!toImport.length) return;
+    setBulkImporting(true);
+    try {
+      await api.post('/api/employer/jobs/bulk-import', { jobs: toImport });
+      setShowImport(false);
+      setImportUrl('');
+      setFoundJobs([]);
+      setSelectedIdxs(new Set());
+      load();
+    } catch (err) {
+      setImportError(err.response?.data?.error || 'Import failed.');
+    } finally {
+      setBulkImporting(false);
+    }
+  }
+
+  function toggleSelectAll() {
+    if (selectedIdxs.size === foundJobs.length) {
+      setSelectedIdxs(new Set());
+    } else {
+      setSelectedIdxs(new Set(foundJobs.map((_, i) => i)));
+    }
   }
 
   useEffect(() => {
@@ -386,14 +436,104 @@ export default function EmployerJobs() {
                 </button>
               ))}
             </div>
-            {!showNew && (
-              <button onClick={() => setShowNew(true)}
-                className="bg-teal-600 text-white px-5 py-2 rounded-lg font-medium hover:bg-teal-700 transition">
-                + Post a Job
-              </button>
+            {!showNew && !showImport && (
+              <>
+                <button onClick={() => setShowImport(true)}
+                  className="border border-teal-600 text-teal-600 px-4 py-2 rounded-lg font-medium hover:bg-teal-50 transition text-sm">
+                  ↓ Import from careers page
+                </button>
+                <button onClick={() => setShowNew(true)}
+                  className="bg-teal-600 text-white px-5 py-2 rounded-lg font-medium hover:bg-teal-700 transition">
+                  + Post a Job
+                </button>
+              </>
             )}
           </div>
         </div>
+
+        {showImport && (
+          <div className="bg-white rounded-2xl border border-gray-200 p-8 mb-8">
+            <div className="flex justify-between items-start mb-5">
+              <div>
+                <h2 className="font-semibold">Import from careers page</h2>
+                <p className="text-sm text-gray-400 mt-0.5">Paste your careers page URL and VM will extract all job listings automatically.</p>
+              </div>
+              <button onClick={() => { setShowImport(false); setFoundJobs([]); setImportError(''); }}
+                className="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
+            </div>
+
+            <div className="flex gap-3">
+              <input type="url" placeholder="https://yourcompany.com/careers"
+                value={importUrl} onChange={e => setImportUrl(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && findJobs()}
+                className="flex-1 border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+              <button onClick={findJobs} disabled={importLoading || !importUrl.trim()}
+                className="bg-teal-600 text-white px-5 py-2.5 rounded-lg font-medium hover:bg-teal-700 transition disabled:opacity-50 whitespace-nowrap text-sm">
+                {importLoading ? 'Reading page…' : 'Find Jobs'}
+              </button>
+            </div>
+
+            {importLoading && (
+              <div className="mt-5 text-sm text-gray-400 space-y-1">
+                <p>Fetching careers page and extracting job listings with AI…</p>
+                <p className="text-xs">This may take 15–30 seconds if detail pages are followed.</p>
+              </div>
+            )}
+
+            {importError && (
+              <p className="mt-4 text-sm text-red-500">{importError}</p>
+            )}
+
+            {foundJobs.length > 0 && (
+              <div className="mt-6">
+                <div className="flex items-center justify-between mb-3">
+                  <p className="text-sm font-medium text-gray-700">{foundJobs.length} job{foundJobs.length !== 1 ? 's' : ''} found</p>
+                  <button onClick={toggleSelectAll} className="text-xs text-teal-600 hover:underline">
+                    {selectedIdxs.size === foundJobs.length ? 'Deselect all' : 'Select all'}
+                  </button>
+                </div>
+
+                <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+                  {foundJobs.map((job, i) => (
+                    <label key={i} className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition ${selectedIdxs.has(i) ? 'border-teal-300 bg-teal-50' : 'border-gray-200 hover:border-gray-300'}`}>
+                      <input type="checkbox" checked={selectedIdxs.has(i)}
+                        onChange={() => {
+                          const next = new Set(selectedIdxs);
+                          next.has(i) ? next.delete(i) : next.add(i);
+                          setSelectedIdxs(next);
+                        }}
+                        className="mt-0.5 accent-teal-600 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <div className="font-medium text-sm text-gray-800">{job.title}</div>
+                        <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5">
+                          {job.location && <span className="text-xs text-gray-500">📍 {job.location}</span>}
+                          {job.employment_type && <span className="text-xs text-blue-600">{job.employment_type}</span>}
+                          {job.salary_range && <span className="text-xs text-gray-500">💰 {job.salary_range}</span>}
+                        </div>
+                        {job.description && <p className="text-xs text-gray-400 mt-1 line-clamp-2">{job.description}</p>}
+                        {(job.responsibilities || job.requirements) && (
+                          <p className="text-xs text-teal-600 mt-1">✓ Full details extracted</p>
+                        )}
+                      </div>
+                    </label>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-4 mt-5 pt-4 border-t border-gray-100">
+                  <button onClick={importSelected} disabled={bulkImporting || selectedIdxs.size === 0}
+                    className="bg-teal-600 text-white px-6 py-2.5 rounded-lg font-medium hover:bg-teal-700 transition disabled:opacity-50">
+                    {bulkImporting ? 'Importing…' : `Import ${selectedIdxs.size} selected job${selectedIdxs.size !== 1 ? 's' : ''}`}
+                  </button>
+                  <p className="text-xs text-gray-400">Imported jobs are set to Open to Public. You can edit visibility after.</p>
+                </div>
+              </div>
+            )}
+
+            {!importLoading && !importError && importUrl && foundJobs.length === 0 && (
+              <p className="mt-4 text-sm text-gray-400">No jobs found. The site may render listings via JavaScript — try pasting individual job URLs instead.</p>
+            )}
+          </div>
+        )}
 
         {showNew && (
           <div className="bg-white rounded-2xl border border-gray-200 p-8 mb-8">
