@@ -18,6 +18,7 @@ const workforceRoutes = require('./routes/workforce');
 const companyRoutes = require('./routes/company');
 const demoRoutes = require('./routes/demo');
 const chatRoutes = require('./routes/chat');
+const ledgerRoutes = require('./routes/ledger');
 
 const app = express();
 
@@ -54,6 +55,7 @@ app.use('/api/employer/workforce', workforceRoutes);
 app.use('/api/company', companyRoutes);
 app.use('/api/demo', demoRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/ledger', ledgerRoutes);
 
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 

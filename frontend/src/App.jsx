@@ -24,6 +24,7 @@ import SampleReport from './pages/SampleReport';
 import Settings from './pages/Settings';
 import Terms from './pages/Terms';
 import AdminDashboard from './pages/AdminDashboard';
+import GoliLedger from './pages/GoliLedger';
 import EmployerVendorNetwork from './pages/EmployerVendorNetwork';
 import EmployerVendorJobs from './pages/EmployerVendorJobs';
 import BackgroundCheckForm from './pages/BackgroundCheckForm';
@@ -97,6 +98,7 @@ export default function App() {
 
         {/* Admin */}
         <Route path="/admin" element={<PrivateRoute adminOnly><AdminDashboard /></PrivateRoute>} />
+        <Route path="/admin/ledger" element={<PrivateRoute adminOnly><GoliLedger /></PrivateRoute>} />
       </Routes>
       <Analytics />
     </AuthProvider>

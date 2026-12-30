@@ -218,9 +218,10 @@ export default function AdminDashboard() {
       )}
 
       <nav className="bg-teal-900 text-white px-8 py-4 flex justify-between items-center">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-4">
           <Link to="/admin" className="text-xl font-bold tracking-tight">Vouch<span className="font-normal">Metrics</span></Link>
           <span className="text-xs bg-teal-700 px-2 py-0.5 rounded-full">Admin</span>
+          <Link to="/admin/ledger" className="text-sm text-teal-200 hover:text-white transition font-medium">GOLI-LLC-Ledger</Link>
         </div>
         <button onClick={logout} className="text-sm text-teal-300 hover:text-white transition">Logout</button>
       </nav>
