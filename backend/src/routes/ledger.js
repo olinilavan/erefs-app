@@ -10,11 +10,9 @@ function adminOnly(req, res, next) {
 
 // GET /api/ledger — list all entries, optional ?type=income|expense&year=2025&spent_by=name
 router.get('/', auth, adminOnly, async (req, res) => {
-  const { type, year } = req.query;
+  const { type, year, spent_by } = req.query;
   const params = [];
   const conditions = [];
-
-  const { type, year, spent_by } = req.query;
 
   if (type) {
     params.push(type);
