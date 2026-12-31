@@ -8,11 +8,13 @@ function adminOnly(req, res, next) {
   next();
 }
 
-// GET /api/ledger — list all entries, optional ?type=income|expense&year=2025
+// GET /api/ledger — list all entries, optional ?type=income|expense&year=2025&spent_by=name
 router.get('/', auth, adminOnly, async (req, res) => {
   const { type, year } = req.query;
   const params = [];
   const conditions = [];
+
+  const { type, year, spent_by } = req.query;
 
   if (type) {
     params.push(type);
@@ -22,10 +24,14 @@ router.get('/', auth, adminOnly, async (req, res) => {
     params.push(year);
     conditions.push(`EXTRACT(YEAR FROM entry_date) = $${params.length}`);
   }
+  if (spent_by) {
+    params.push(spent_by);
+    conditions.push(`spent_by = $${params.length}`);
+  }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const { rows } = await db.query(
-    `SELECT id, type, category, description, amount, entry_date, notes, created_at
+    `SELECT id, type, category, description, amount, entry_date, notes, spent_by, created_at
      FROM ledger_entries ${where}
      ORDER BY entry_date DESC, created_at DESC`,
     params
@@ -52,21 +58,21 @@ router.get('/summary', auth, adminOnly, async (req, res) => {
 
 // POST /api/ledger — create entry
 router.post('/', auth, adminOnly, async (req, res) => {
-  const { type, category, description, amount, entry_date, notes } = req.body;
+  const { type, category, description, amount, entry_date, notes, spent_by } = req.body;
   if (!type || !category || !description || !amount || !entry_date) {
     return res.status(400).json({ error: 'type, category, description, amount, entry_date are required' });
   }
   const { rows } = await db.query(
-    `INSERT INTO ledger_entries (type, category, description, amount, entry_date, notes, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-    [type, category, description, amount, entry_date, notes || null, req.user.id]
+    `INSERT INTO ledger_entries (type, category, description, amount, entry_date, notes, spent_by, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+    [type, category, description, amount, entry_date, notes || null, spent_by || null, req.user.id]
   );
   res.status(201).json(rows[0]);
 });
 
 // PATCH /api/ledger/:id — update entry
 router.patch('/:id', auth, adminOnly, async (req, res) => {
-  const { type, category, description, amount, entry_date, notes } = req.body;
+  const { type, category, description, amount, entry_date, notes, spent_by } = req.body;
   const { rows } = await db.query(
     `UPDATE ledger_entries
      SET
@@ -75,10 +81,11 @@ router.patch('/:id', auth, adminOnly, async (req, res) => {
        description = COALESCE($3, description),
        amount      = COALESCE($4, amount),
        entry_date  = COALESCE($5, entry_date),
-       notes       = COALESCE($6, notes)
-     WHERE id = $7
+       notes       = COALESCE($6, notes),
+       spent_by    = COALESCE($7, spent_by)
+     WHERE id = $8
      RETURNING *`,
-    [type, category, description, amount, entry_date, notes, req.params.id]
+    [type, category, description, amount, entry_date, notes, spent_by, req.params.id]
   );
   if (!rows.length) return res.status(404).json({ error: 'Not found' });
   res.json(rows[0]);

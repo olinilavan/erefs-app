@@ -14,6 +14,7 @@ const EMPTY_FORM = {
   amount: '',
   entry_date: new Date().toISOString().slice(0, 10),
   notes: '',
+  spent_by: '',
 };
 
 function fmt(n) {
@@ -25,6 +26,7 @@ export default function GoliLedger() {
   const [summary, setSummary] = useState({ total_income: 0, total_expenses: 0 });
   const [filterType, setFilterType] = useState('');
   const [filterYear, setFilterYear] = useState('');
+  const [filterSpentBy, setFilterSpentBy] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editing, setEditing] = useState(null);
@@ -36,11 +38,12 @@ export default function GoliLedger() {
     const params = {};
     if (filterType) params.type = filterType;
     if (filterYear) params.year = filterYear;
+    if (filterSpentBy) params.spent_by = filterSpentBy;
     api.get('/api/ledger', { params }).then(r => setEntries(r.data));
     api.get('/api/ledger/summary', { params: filterYear ? { year: filterYear } : {} }).then(r => setSummary(r.data));
   }
 
-  useEffect(() => { load(); }, [filterType, filterYear]);
+  useEffect(() => { load(); }, [filterType, filterYear, filterSpentBy]);
 
   function openAdd() {
     setEditing(null);
@@ -58,6 +61,7 @@ export default function GoliLedger() {
       amount: entry.amount,
       entry_date: entry.entry_date.slice(0, 10),
       notes: entry.notes || '',
+      spent_by: entry.spent_by || '',
     });
     setError('');
     setShowForm(true);
@@ -94,6 +98,7 @@ export default function GoliLedger() {
   const net = Number(summary.total_income) - Number(summary.total_expenses);
 
   const years = [...new Set(entries.map(e => e.entry_date?.slice(0, 4)))].sort().reverse();
+  const spentByOptions = [...new Set(entries.filter(e => e.spent_by).map(e => e.spent_by))].sort();
 
   return (
     <div className="min-h-screen bg-gray-50 p-6">
@@ -129,7 +134,7 @@ export default function GoliLedger() {
         </div>
 
         {/* Filters */}
-        <div className="flex gap-3 mb-4">
+        <div className="flex gap-3 mb-4 flex-wrap">
           <select
             value={filterType}
             onChange={e => setFilterType(e.target.value)}
@@ -147,6 +152,16 @@ export default function GoliLedger() {
             <option value="">All years</option>
             {years.map(y => <option key={y} value={y}>{y}</option>)}
           </select>
+          {spentByOptions.length > 0 && (
+            <select
+              value={filterSpentBy}
+              onChange={e => setFilterSpentBy(e.target.value)}
+              className="border border-gray-300 rounded-md px-3 py-1.5 text-sm"
+            >
+              <option value="">All people</option>
+              {spentByOptions.map(p => <option key={p} value={p}>{p}</option>)}
+            </select>
+          )}
         </div>
 
         {/* Table */}
@@ -161,6 +176,7 @@ export default function GoliLedger() {
                   <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Type</th>
                   <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Category</th>
                   <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Description</th>
+                  <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Spent By</th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Amount</th>
                   <th className="px-4 py-3"></th>
                 </tr>
@@ -180,6 +196,13 @@ export default function GoliLedger() {
                     <td className="px-4 py-3 text-gray-800">
                       <div>{e.description}</div>
                       {e.notes && <div className="text-xs text-gray-400 mt-0.5">{e.notes}</div>}
+                    </td>
+                    <td className="px-4 py-3 text-gray-600 text-sm">
+                      {e.spent_by ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700">{e.spent_by}</span>
+                      ) : (
+                        <span className="text-gray-300">—</span>
+                      )}
                     </td>
                     <td className={`px-4 py-3 text-right font-mono font-semibold tabular-nums ${
                       e.type === 'income' ? 'text-green-600' : 'text-red-500'
@@ -274,6 +297,24 @@ export default function GoliLedger() {
                   />
                 </div>
               </div>
+
+              {/* Spent By — expenses only */}
+              {form.type === 'expense' && (
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Spent By</label>
+                  <input
+                    type="text"
+                    value={form.spent_by}
+                    onChange={e => setForm(f => ({ ...f, spent_by: e.target.value }))}
+                    className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+                    placeholder="e.g. Olini, Lavan"
+                    list="spent-by-list"
+                  />
+                  <datalist id="spent-by-list">
+                    {spentByOptions.map(p => <option key={p} value={p} />)}
+                  </datalist>
+                </div>
+              )}
 
               {/* Notes */}
               <div>
